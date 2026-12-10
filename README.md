@@ -2,7 +2,7 @@
 
 A responsive website designed to give basketball fans one convenient place to explore WNBA team schedules, upcoming matchups, recent game results, and team information.
 
-Users will be able to select a team and view its information through an interactive dashboard.
+Users select a team and view its information through an interactive dashboard.
 
 ## Project Goals
 - Display WNBA team information.
@@ -11,43 +11,34 @@ Users will be able to select a team and view its information through an interact
 - Provide a responsive experience on desktop and mobile devices.
 
 ## Technology Stack
-- HTML
-- CSS
-- JavaScript
-- BALLDONTLIE or Sportradar WNBA API (API selection pending)
-- Node.js/Express if needed for secure API access
+- HTML, CSS, and JavaScript (front end)
+- Node.js and Express (backend API)
+- PostgreSQL (database)
+- BALLDONTLIE API (main data source) and Sportradar WNBA API (cross-check)
 - Git and GitHub
 
-## Planned Features
-- WNBA team selection
-- Team dashboard
-- Upcoming game schedule
+## Features
+- WNBA team selection, grouped by conference
+- Team dashboard with season record
 - Next-game matchup display
-- Recent game results
+- Recent game results with win/loss badges
+- Demo mode that shows the hub as if the season were live
 - Responsive design
 - Loading and error states
 
+## Planned Features
+- Team cards for all 15 teams
+- Season leading scorer for each team
+- Converting the data build scripts to write directly to PostgreSQL
+
 ## Project Scope
-The initial version will focus on team schedules, upcoming matchups, and recent results. Advanced player statistics, live play-by-play, user accounts, and other expanded features are outside the initial project scope.
+The initial version focuses on team schedules, upcoming matchups, and recent results. Live play-by-play, user accounts, and other expanded features are outside the initial project scope. Player statistics such as a team's leading scorer are a possible extension, pending mentor feedback.
 
 ## Development Status
-Project planning and proposal stage. Development will begin after mentor approval.
+Working: the PostgreSQL database (cross-checked against a second data source), the Express API, the team dashboard, and demo mode.
+In progress: team cards and player stats.
 
-## Data Setup (first time on a computer)
-1. `npm install`
-2. Create a `.env` file with your API keys:
-   ```
-   BALLDONTLIE_KEY=...
-   SPORTRADAR_KEY=...
-   ```
-3. `npm run fetch` (downloads raw data into `raw/`, slow because of rate limits)
-4. `npm run build-db` (builds `wnba.db` from `raw/`)
-5. `npm run check` (confirms everything is in place)
-
-## Refreshing Data
-Delete `raw/bdl-games.json`, then run `npm run fetch` and `npm run build-db`.
-
-## Notes
-- The 2026 season is over, so there are no upcoming games until the 2027 schedule is published.
-- Team list = teams with `is_wnba = 1` (see `WNBA_ABBRS` in `build-db.mjs`).
-- `.env`, `raw/`, and `*.db` are NOT in Git.
+## Setup (first time on a computer)
+1. Install Node.js and [Postgres.app](https://postgresapp.com), and start the Postgres server.
+2. Install packages: `npm install`
+3. Create the database: `createdb

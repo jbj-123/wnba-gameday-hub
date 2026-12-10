@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WNBA GameDay Hub</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="site-header">
+    <h1>WNBA GameDay Hub</h1>
+    <p>Schedules, matchups, and results for every team</p>
+  </header>
+
+  <main>
+    <p id="demo-banner" class="demo-banner" hidden></p>
+
+    <section class="picker">
+      <label for="team-select">Choose a team</label>
+      <select id="team-select" disabled>
+        <option value="">Loading teams…</option>
+      </select>
+    </section>
+
+    <div id="status" role="status" aria-live="polite"></div>
+
+    <section id="dashboard" hidden>
+      <div class="team-banner">
+        <h2 id="team-name"></h2>
+        <p id="team-meta"></p>
+        <p id="team-record" class="team-record"></p>
+      </div>
+
+      <div class="grid">
+        <section class="card" aria-labelledby="next-heading">
+          <h3 id="next-heading">Next game</h3>
+          <div id="next-game-body"></div>
+        </section>
+
+        <section class="card" aria-labelledby="results-heading">
+          <h3 id="results-heading">Recent results</h3>
+          <div id="results-body"></div>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>Data from BALLDONTLIE. Not affiliated with the WNBA.</p>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

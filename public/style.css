@@ -1,0 +1,185 @@
+:root {
+  --bg: #f4f5f7;
+  --surface: #ffffff;
+  --text: #1b1f27;
+  --muted: #5d6675;
+  --border: #dfe3ea;
+  --brand: #14213d;
+  --accent: #f26a21;
+  --win: #1e7a46;
+  --win-bg: #e2f4e9;
+  --loss: #b3322f;
+  --loss-bg: #fbe5e4;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f141c;
+    --surface: #18202c;
+    --text: #eef1f6;
+    --muted: #9aa5b8;
+    --border: #2a3445;
+    --win: #6fd39a;
+    --win-bg: #16382a;
+    --loss: #ff8f8b;
+    --loss-bg: #412022;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.5;
+}
+
+.site-header {
+  background: var(--brand);
+  color: #ffffff;
+  padding: 24px 16px;
+  text-align: center;
+  border-bottom: 4px solid var(--accent);
+}
+.site-header h1 { margin: 0 0 4px; font-size: 1.8rem; }
+.site-header p { margin: 0; opacity: 0.85; }
+
+main { max-width: 960px; margin: 0 auto; padding: 16px; }
+
+.demo-banner {
+  background: #fff4d6;
+  color: #5c4300;
+  border: 1px solid #f0d98a;
+  border-radius: 8px;
+  padding: 10px 14px;
+  margin: 0 0 16px;
+}
+
+.picker { margin: 8px 0 16px; }
+.picker label { display: block; font-weight: 600; margin-bottom: 6px; }
+.picker select {
+  width: 100%;
+  max-width: 360px;
+  padding: 10px 12px;
+  font-size: 1rem; /* 16px stops iPhones from zooming in */
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+#status:empty { display: none; }
+#status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  margin-bottom: 16px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+#status.error { background: var(--loss-bg); color: var(--loss); border-color: var(--loss); }
+
+.spinner {
+  width: 18px;
+  height: 18px;
+  border: 3px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.retry {
+  margin-left: auto;
+  padding: 6px 12px;
+  font-size: 0.95rem;
+  color: inherit;
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.team-banner { margin-bottom: 16px; }
+.team-banner h2 { margin: 0; font-size: 1.6rem; }
+.team-banner p { margin: 2px 0 0; color: var(--muted); }
+.team-banner .team-record { color: var(--accent); font-weight: 600; }
+
+.grid { display: grid; gap: 16px; grid-template-columns: 1fr; }
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px;
+}
+.card h3 {
+  margin: 0 0 12px;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+
+.matchup { font-size: 1.15rem; font-weight: 700; margin: 0 0 4px; }
+.when, .where { margin: 0; color: var(--muted); }
+.tag {
+  display: inline-block;
+  margin-top: 8px;
+  padding: 2px 8px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+}
+
+.empty { text-align: center; padding: 12px 0; }
+.empty-title { margin: 0 0 4px; font-weight: 700; }
+.empty-text { margin: 0; color: var(--muted); }
+
+.results { list-style: none; margin: 0; padding: 0; }
+.result {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+.result:first-child { border-top: none; padding-top: 0; }
+.badge {
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  border-radius: 8px;
+  color: var(--muted);
+  border: 1px solid var(--border);
+}
+.badge.win { color: var(--win); background: var(--win-bg); border-color: var(--win); }
+.badge.loss { color: var(--loss); background: var(--loss-bg); border-color: var(--loss); }
+.result-main { flex: 1 1 auto; min-width: 0; }
+.result-opp { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.result-date { margin: 0; font-size: 0.9rem; color: var(--muted); }
+.result-score { flex: 0 0 auto; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.site-footer {
+  text-align: center;
+  padding: 24px 16px;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+@media (min-width: 800px) {
+  .grid { grid-template-columns: 1fr 1fr; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation-duration: 3s; }
+}
