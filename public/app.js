@@ -8,11 +8,16 @@ const els = {
   record: document.getElementById('team-record'),
   nextBody: document.getElementById('next-game-body'),
   resultsBody: document.getElementById('results-body'),
+  scheduleBody: document.getElementById('schedule-body'),
+  filters: document.querySelectorAll('.filter'),
 };
 
 const STORAGE_KEY = 'wnba-last-team';
 const teamsById = new Map();
 let requestToken = 0;
+let scheduleGames = [];
+let scheduleFilter = 'all';
+let currentTeamId = null;
 
 // ---------- helpers ----------
 async function getJSON(url) {
@@ -109,6 +114,38 @@ function renderResults(games, teamId) {
   els.resultsBody.appendChild(list);
 }
 
+function renderSchedule() {
+  els.scheduleBody.replaceChildren();
+  const games = scheduleGames.filter((g) => {
+    if (scheduleFilter === 'home') return g.home_team_id === currentTeamId;
+    if (scheduleFilter === 'away') return g.visitor_team_id === currentTeamId;
+    return true;
+  });
+  if (games.length === 0) {
+    const box = el('div', 'empty');
+    box.appendChild(
+      el('p', 'empty-text',
+        scheduleGames.length === 0 ? 'No upcoming games scheduled.' : 'No games match this filter.')
+    );
+    els.scheduleBody.appendChild(box);
+    return;
+  }
+  const list = el('ul', 'results');
+  for (const g of games) {
+    const isHome = g.home_team_id === currentTeamId;
+    const opponent = isHome ? g.visitor_name : g.home_name;
+    const item = el('li', 'result');
+    const main = el('div', 'result-main');
+    main.append(
+      el('p', 'result-opp', `${isHome ? 'vs' : '@'} ${opponent}`),
+      el('p', 'result-date', formatDate(g.game_date, true))
+    );
+    item.append(el('div', 'badge', isHome ? 'H' : 'A'), main);
+    list.appendChild(item);
+  }
+  els.scheduleBody.appendChild(list);
+}
+
 // ---------- loading data ----------
 async function loadTeam(id) {
   const token = ++requestToken;
@@ -119,10 +156,11 @@ async function loadTeam(id) {
   showLoading('Loading team…');
 
   try {
-    const [next, results, record] = await Promise.all([
+    const [next, results, record, schedule] = await Promise.all([
       getJSON(`/api/teams/${id}/next-game`),
       getJSON(`/api/teams/${id}/results?limit=5`),
       getJSON(`/api/teams/${id}/record`),
+      getJSON(`/api/teams/${id}/schedule?limit=20`),
     ]);
     if (token !== requestToken) return; // user picked another team meanwhile
 
@@ -133,6 +171,9 @@ async function loadTeam(id) {
     els.record.textContent = `Season record: ${record.wins}–${record.losses}`;
     renderNextGame(next, Number(id));
     renderResults(results, Number(id));
+    scheduleGames = schedule;
+    currentTeamId = Number(id);
+    renderSchedule();
 
     clearStatus();
     els.dashboard.hidden = false;
@@ -178,6 +219,14 @@ async function loadTeams() {
     showError('Could not load teams.', loadTeams);
   }
 }
+
+els.filters.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    scheduleFilter = btn.dataset.filter;
+    els.filters.forEach((b) => b.classList.toggle('is-active', b === btn));
+    renderSchedule();
+  });
+});
 
 async function loadBanner() {
   try {

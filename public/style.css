@@ -183,3 +183,16 @@ main { max-width: 960px; margin: 0 auto; padding: 16px; }
 @media (prefers-reduced-motion: reduce) {
   .spinner { animation-duration: 3s; }
 }
+
+.card.wide { grid-column: 1 / -1; }
+.filters { display: flex; gap: 8px; margin: 0 0 12px; }
+.filter {
+  padding: 6px 14px;
+  font-size: 0.95rem;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  cursor: pointer;
+}
+.filter.is-active { color: var(--accent); border-color: var(--accent); font-weight: 600; }

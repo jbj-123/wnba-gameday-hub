@@ -107,6 +107,23 @@ app.get(
 );
 
 app.get(
+  '/api/teams/:id/schedule',
+  wrap(async (req, res) => {
+    const id = teamId(req, res);
+    if (id === null) return;
+    const limit = Math.min(Math.max(Number(req.query.limit) || 10, 1), 50);
+    const { rows } = await pool.query(
+      `${GAME_SELECT}
+       WHERE (g.home_team_id = $1 OR g.visitor_team_id = $1)
+         AND g."${DATE_COL}" >= $2
+       ORDER BY g."${DATE_COL}" ASC LIMIT $3`,
+      [id, getNow(), limit]
+    );
+    res.json(rows);
+  })
+);
+
+app.get(
   '/api/teams/:id/results',
   wrap(async (req, res) => {
     const id = teamId(req, res);
