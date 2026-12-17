@@ -196,3 +196,45 @@ main { max-width: 960px; margin: 0 auto; padding: 16px; }
   cursor: pointer;
 }
 .filter.is-active { color: var(--accent); border-color: var(--accent); font-weight: 600; }
+.home-link { color: inherit; text-decoration: none; }
+.account-nav { margin-top: 12px; font-size: 0.95rem; }
+.account-nav a, .link-button { color: #ffffff; }
+.link-button {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.form-card { max-width: 420px; margin: 0 auto; }
+.form-card h2 { margin: 0 0 12px; }
+.form-card label { display: block; font-weight: 600; margin: 12px 0 6px; }
+.form-card input, .form-card select {
+  width: 100%;
+  padding: 10px 12px;
+  font-size: 1rem;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.form-error { min-height: 1.5em; color: var(--loss); margin: 12px 0 0; }
+.form-status { min-height: 1.5em; color: var(--win); margin: 0; }
+.primary {
+  width: 100%;
+  padding: 10px 14px;
+  font-size: 1rem;
+  font-weight: 600;
+  color: #14213d;
+  background: var(--accent);
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.primary:disabled { opacity: 0.6; cursor: wait; }
+.form-alt { text-align: center; color: var(--muted); }
+
+.form-links { text-align: center; margin: 12px 0 0; font-size: 0.95rem; }
+.form-note { color: var(--muted); font-size: 0.9rem; }

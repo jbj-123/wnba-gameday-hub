@@ -1,6 +1,8 @@
 import express from 'express';
 import pg from 'pg';
 import path from 'node:path';
+import crypto from 'node:crypto';
+import { promisify } from 'node:util';
 
 const dir = import.meta.dirname;
 
@@ -74,6 +76,7 @@ function teamId(req, res) {
 }
 
 const app = express();
+app.use(express.json({ limit: '10kb' }));
 
 app.get('/api/health', (req, res) => {
   res.json({ ok: true, demo: isDemo(), now: getNow() });
@@ -162,6 +165,277 @@ app.get(
       else losses += 1;
     }
     res.json({ wins, losses, games: rows.length });
+  })
+);
+
+// ================= Accounts =================
+const scrypt = promisify(crypto.scrypt);
+const SESSION_DAYS = 7;
+const isProd = process.env.NODE_ENV === 'production';
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+async function hashPassword(password) {
+  const salt = crypto.randomBytes(16);
+  const key = await scrypt(password, salt, 64);
+  return `${salt.toString('hex')}:${key.toString('hex')}`;
+}
+
+async function verifyPassword(password, stored) {
+  const [saltHex, keyHex] = stored.split(':');
+  const expected = Buffer.from(keyHex, 'hex');
+  const actual = await scrypt(password, Buffer.from(saltHex, 'hex'), expected.length);
+  return crypto.timingSafeEqual(actual, expected);
+}
+
+const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
+
+function getCookie(req, name) {
+  for (const part of (req.headers.cookie || '').split(';')) {
+    const [k, ...v] = part.trim().split('=');
+    if (k === name) return decodeURIComponent(v.join('='));
+  }
+  return null;
+}
+
+async function startSession(res, userId) {
+  await pool.query('DELETE FROM sessions WHERE expires_at < now()');
+  const token = crypto.randomBytes(32).toString('hex');
+  const expires = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000);
+  await pool.query(
+    'INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, $3)',
+    [sha256(token), userId, expires]
+  );
+  res.cookie('sid', token, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: isProd,
+    maxAge: SESSION_DAYS * 24 * 60 * 60 * 1000,
+  });
+}
+
+async function currentUser(req) {
+  const token = getCookie(req, 'sid');
+  if (!token) return null;
+  const { rows } = await pool.query(
+    `SELECT u.id, u.email, u.display_name, u.favorite_team_id
+     FROM sessions s JOIN users u ON u.id = s.user_id
+     WHERE s.token_hash = $1 AND s.expires_at > now()`,
+    [sha256(token)]
+  );
+  return rows[0] || null;
+}
+
+const requireUser = wrap(async (req, res, next) => {
+  const user = await currentUser(req);
+  if (!user) return res.status(401).json({ error: 'Please log in.' });
+  req.user = user;
+  next();
+});
+
+const publicUser = (u) => ({
+  id: u.id,
+  email: u.email,
+  displayName: u.display_name,
+  favoriteTeamId: u.favorite_team_id,
+});
+
+// Slow down password guessing: 10 tries per 15 minutes per IP + email
+const attempts = new Map();
+function tooManyAttempts(key) {
+  const now = Date.now();
+  const rec = attempts.get(key);
+  if (!rec || rec.resetAt < now) {
+    attempts.set(key, { count: 1, resetAt: now + 15 * 60 * 1000 });
+    return false;
+  }
+  rec.count += 1;
+  return rec.count > 10;
+}
+
+app.post(
+  '/api/auth/register',
+  wrap(async (req, res) => {
+    const body = req.body || {};
+    const email = String(body.email || '').trim().toLowerCase();
+    const displayName = String(body.displayName || '').trim();
+    const password = String(body.password || '');
+
+    if (!EMAIL_RE.test(email) || email.length > 254) {
+      return res.status(400).json({ error: 'Enter a valid email address.' });
+    }
+    if (displayName.length < 1 || displayName.length > 40) {
+      return res.status(400).json({ error: 'Display name must be 1 to 40 characters.' });
+    }
+    if (password.length < 8 || password.length > 128) {
+      return res.status(400).json({ error: 'Password must be 8 to 128 characters.' });
+    }
+
+    const hash = await hashPassword(password);
+    try {
+      const { rows } = await pool.query(
+        `INSERT INTO users (email, display_name, password_hash)
+         VALUES ($1, $2, $3)
+         RETURNING id, email, display_name, favorite_team_id`,
+        [email, displayName, hash]
+      );
+      await startSession(res, rows[0].id);
+      res.status(201).json(publicUser(rows[0]));
+    } catch (err) {
+      if (err.code === '23505') {
+        return res.status(409).json({ error: 'An account with that email already exists.' });
+      }
+      throw err;
+    }
+  })
+);
+
+app.post(
+  '/api/auth/login',
+  wrap(async (req, res) => {
+    const body = req.body || {};
+    const email = String(body.email || '').trim().toLowerCase();
+    const password = String(body.password || '');
+
+    const key = `${req.ip}:${email}`;
+    if (tooManyAttempts(key)) {
+      return res.status(429).json({ error: 'Too many attempts. Try again in 15 minutes.' });
+    }
+
+    const { rows } = await pool.query(
+      `SELECT id, email, display_name, favorite_team_id, password_hash
+       FROM users WHERE email = $1`,
+      [email]
+    );
+    const user = rows[0];
+    const ok = user ? await verifyPassword(password, user.password_hash) : false;
+    if (!ok) return res.status(401).json({ error: 'Invalid email or password.' });
+
+    attempts.delete(key);
+    await startSession(res, user.id);
+    res.json(publicUser(user));
+  })
+);
+
+app.post(
+  '/api/auth/logout',
+  wrap(async (req, res) => {
+    const token = getCookie(req, 'sid');
+    if (token) await pool.query('DELETE FROM sessions WHERE token_hash = $1', [sha256(token)]);
+    res.clearCookie('sid');
+    res.json({ ok: true });
+  })
+);
+
+app.post(
+  '/api/auth/forgot-password',
+  wrap(async (req, res) => {
+    const email = String((req.body || {}).email || '').trim().toLowerCase();
+    // Same answer whether or not the account exists, so nobody can probe for emails
+    const reply = {
+      ok: true,
+      message: 'If an account exists for that email, a reset link has been created.',
+    };
+
+    if (!EMAIL_RE.test(email)) return res.json(reply);
+    if (tooManyAttempts(`reset:${req.ip}`)) {
+      return res.status(429).json({ error: 'Too many requests. Try again later.' });
+    }
+
+    const { rows } = await pool.query('SELECT id FROM users WHERE email = $1', [email]);
+    if (rows[0]) {
+      const token = crypto.randomBytes(32).toString('hex');
+      const expires = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
+      await pool.query('DELETE FROM password_resets WHERE user_id = $1', [rows[0].id]);
+      await pool.query(
+        'INSERT INTO password_resets (token_hash, user_id, expires_at) VALUES ($1, $2, $3)',
+        [sha256(token), rows[0].id, expires]
+      );
+      // No email service is connected yet, so in development the link is printed here.
+      // In production this is where the link would be emailed instead.
+      if (!isProd) {
+        console.log(`[password reset] ${email}: ${req.protocol}://${req.get('host')}/reset-password.html?token=${token}`);
+      }
+    }
+    res.json(reply);
+  })
+);
+
+app.post(
+  '/api/auth/reset-password',
+  wrap(async (req, res) => {
+    const body = req.body || {};
+    const token = String(body.token || '');
+    const password = String(body.password || '');
+
+    if (password.length < 8 || password.length > 128) {
+      return res.status(400).json({ error: 'Password must be 8 to 128 characters.' });
+    }
+
+    // Deleting the token as we read it makes each link work only once
+    const { rows } = await pool.query(
+      `DELETE FROM password_resets
+       WHERE token_hash = $1 AND expires_at > now()
+       RETURNING user_id`,
+      [sha256(token)]
+    );
+    if (!rows[0]) {
+      return res.status(400).json({ error: 'This reset link is invalid or has expired.' });
+    }
+
+    const hash = await hashPassword(password);
+    await pool.query('UPDATE users SET password_hash = $1 WHERE id = $2', [hash, rows[0].user_id]);
+    await pool.query('DELETE FROM sessions WHERE user_id = $1', [rows[0].user_id]); // log out everywhere
+    res.json({ ok: true });
+  })
+);
+
+app.get(
+  '/api/me',
+  wrap(async (req, res) => {
+    const user = await currentUser(req);
+    res.json(user ? publicUser(user) : null);
+  })
+);
+
+app.put(
+  '/api/me',
+  requireUser,
+  wrap(async (req, res) => {
+    const body = req.body || {};
+    let displayName = req.user.display_name;
+    let favoriteTeamId = req.user.favorite_team_id;
+
+    if ('displayName' in body) {
+      displayName = String(body.displayName).trim();
+      if (displayName.length < 1 || displayName.length > 40) {
+        return res.status(400).json({ error: 'Display name must be 1 to 40 characters.' });
+      }
+    }
+
+    if ('favoriteTeamId' in body) {
+      if (body.favoriteTeamId === null || body.favoriteTeamId === '') {
+        favoriteTeamId = null;
+      } else {
+        const teamNum = Number(body.favoriteTeamId);
+        if (!Number.isInteger(teamNum)) {
+          return res.status(400).json({ error: 'Unknown team.' });
+        }
+        const { rows: found } = await pool.query(
+          'SELECT 1 FROM teams WHERE id = $1 AND is_wnba = TRUE',
+          [teamNum]
+        );
+        if (found.length === 0) return res.status(400).json({ error: 'Unknown team.' });
+        favoriteTeamId = teamNum;
+      }
+    }
+
+    const { rows } = await pool.query(
+      `UPDATE users SET display_name = $1, favorite_team_id = $2
+       WHERE id = $3
+       RETURNING id, email, display_name, favorite_team_id`,
+      [displayName, favoriteTeamId, req.user.id]
+    );
+    res.json(publicUser(rows[0]));
   })
 );
 

@@ -209,9 +209,11 @@ async function loadTeams() {
 
     let saved = null;
     try { saved = localStorage.getItem(STORAGE_KEY); } catch (e) { /* ignore */ }
-    if (saved && teamsById.has(saved)) {
-      els.select.value = saved;
-      loadTeam(saved);
+    const me = await (window.userReady || null);
+    const startId = me && me.favoriteTeamId ? String(me.favoriteTeamId) : saved;
+    if (startId && teamsById.has(startId)) {
+      els.select.value = startId;
+      loadTeam(startId);
     }
   } catch (err) {
     console.error(err);
