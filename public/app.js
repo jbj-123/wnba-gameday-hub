@@ -85,6 +85,8 @@ function renderNextGame(game, teamId) {
   );
 }
 
+const detailCache = new Map();
+
 function renderResults(games, teamId) {
   els.resultsBody.replaceChildren();
   if (games.length === 0) {
@@ -102,16 +104,77 @@ function renderResults(games, teamId) {
     const won = us > them;
 
     const item = el('li', 'result');
-    const badge = el('div', won ? 'badge win' : 'badge loss', won ? 'W' : 'L');
+    const panel = el('div', 'result-detail');
+    panel.hidden = true;
+    panel.id = `game-detail-${g.id}`;
+
+    const button = el('button', 'result-button');
+    button.type = 'button';
+    button.setAttribute('aria-expanded', 'false');
+    button.setAttribute('aria-controls', panel.id);
+
     const main = el('div', 'result-main');
     main.append(
       el('p', 'result-opp', `${isHome ? 'vs' : '@'} ${opponent}`),
       el('p', 'result-date', formatDate(g.game_date, false))
     );
-    item.append(badge, main, el('div', 'result-score', `${us}–${them}`));
+    button.append(
+      el('div', won ? 'badge win' : 'badge loss', won ? 'W' : 'L'),
+      main,
+      el('div', 'result-score', `${us}–${them}`),
+      el('span', 'chev', '▾')
+    );
+    button.addEventListener('click', () => toggleGameDetail(button, panel, g.id, teamId));
+
+    item.append(button, panel);
     list.appendChild(item);
   }
   els.resultsBody.appendChild(list);
+}
+
+async function toggleGameDetail(button, panel, gameId, teamId) {
+  const wasOpen = button.getAttribute('aria-expanded') === 'true';
+  button.setAttribute('aria-expanded', String(!wasOpen));
+  panel.hidden = wasOpen;
+  if (wasOpen) return;
+
+  const key = `${teamId}:${gameId}`;
+  if (detailCache.has(key)) {
+    renderGameDetail(panel, detailCache.get(key));
+    return;
+  }
+  panel.textContent = 'Loading details…';
+  try {
+    const detail = await getJSON(`/api/games/${gameId}?team=${teamId}`);
+    detailCache.set(key, detail);
+    renderGameDetail(panel, detail);
+  } catch (err) {
+    console.error(err);
+    panel.textContent = 'Could not load game details.';
+  }
+}
+
+function renderGameDetail(panel, d) {
+  const rows = [
+    ['Final', `${d.visitor.name} ${d.visitor.score}, ${d.home.name} ${d.home.score}`],
+    ['Result', `${d.won ? 'Won' : 'Lost'} by ${d.margin}`],
+    ['Record after game', `${d.recordAfter.wins}–${d.recordAfter.losses}`],
+    ['Season series', `${d.seasonSeries.wins}–${d.seasonSeries.losses} vs ${d.opponentName}`],
+  ];
+  if (d.venue) {
+    rows.push(['Venue', [d.venue.name, d.venue.city, d.venue.state].filter(Boolean).join(', ')]);
+  }
+  if (d.broadcasts.length > 0) {
+    const tv = d.broadcasts.map((b) =>
+      b.locale && b.locale !== 'National' ? `${b.network} (${b.locale.toLowerCase()})` : b.network
+    );
+    rows.push(['TV', tv.join(', ')]);
+  }
+  const dl = el('dl');
+  for (const [label, value] of rows) {
+    dl.append(el('dt', '', label), el('dd', '', value));
+  }
+  panel.replaceChildren(dl);
 }
 
 function renderSchedule() {

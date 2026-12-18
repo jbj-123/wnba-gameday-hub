@@ -168,6 +168,84 @@ app.get(
   })
 );
 
+app.get(
+  '/api/games/:id',
+  wrap(async (req, res) => {
+    const gameId = Number(req.params.id);
+    const teamNum = Number(req.query.team);
+    if (!Number.isInteger(gameId) || !Number.isInteger(teamNum)) {
+      return res.status(400).json({ error: 'A game id and a team are required.' });
+    }
+
+    const { rows } = await pool.query(`${GAME_SELECT} WHERE g.id = $1`, [gameId]);
+    const g = rows[0];
+    if (!g) return res.status(404).json({ error: 'Game not found.' });
+    if (g.home_team_id !== teamNum && g.visitor_team_id !== teamNum) {
+      return res.status(400).json({ error: 'That team did not play in this game.' });
+    }
+
+    const isHome = g.home_team_id === teamNum;
+    const us = isHome ? g.home_score : g.visitor_score;
+    const them = isHome ? g.visitor_score : g.home_score;
+    const opponentId = isHome ? g.visitor_team_id : g.home_team_id;
+    const opponentName = isHome ? g.visitor_name : g.home_name;
+
+    // Season record and head-to-head, counted up to and including this game
+    const { rows: history } = await pool.query(
+      `${GAME_SELECT}
+       WHERE (g.home_team_id = $1 OR g.visitor_team_id = $1)
+         AND g."${DATE_COL}" >= '${SEASON_START}' AND g."${DATE_COL}" <= $2
+         AND ${PLAYED}`,
+      [teamNum, g.game_date]
+    );
+    const recordAfter = { wins: 0, losses: 0 };
+    const seasonSeries = { wins: 0, losses: 0 };
+    for (const h of history) {
+      const mine = h.home_team_id === teamNum ? h.home_score : h.visitor_score;
+      const theirs = h.home_team_id === teamNum ? h.visitor_score : h.home_score;
+      const bucket = mine > theirs ? 'wins' : 'losses';
+      recordAfter[bucket] += 1;
+      if (h.home_team_id === opponentId || h.visitor_team_id === opponentId) {
+        seasonSeries[bucket] += 1;
+      }
+    }
+
+    // Venue and TV from Sportradar, if this game was linked
+    const { rows: extra } = await pool.query(
+      `SELECT s.venue_name, s.venue_city, s.venue_state, s.broadcasts
+       FROM game_links l JOIN sr_games s ON s.id = l.sr_game_id
+       WHERE l.bdl_game_id = $1`,
+      [gameId]
+    );
+    let venue = null;
+    let broadcasts = [];
+    if (extra[0]) {
+      if (extra[0].venue_name) {
+        venue = { name: extra[0].venue_name, city: extra[0].venue_city, state: extra[0].venue_state };
+      }
+      try {
+        broadcasts = JSON.parse(extra[0].broadcasts || '[]');
+      } catch {
+        broadcasts = [];
+      }
+    }
+
+    res.json({
+      id: g.id,
+      date: g.game_date,
+      home: { name: g.home_name, score: g.home_score },
+      visitor: { name: g.visitor_name, score: g.visitor_score },
+      won: us > them,
+      margin: Math.abs(us - them),
+      opponentName,
+      recordAfter,
+      seasonSeries,
+      venue,
+      broadcasts,
+    });
+  })
+);
+
 // ================= Accounts =================
 const scrypt = promisify(crypto.scrypt);
 const SESSION_DAYS = 7;

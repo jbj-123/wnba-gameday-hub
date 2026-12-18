@@ -12,6 +12,7 @@
     "start": "node --env-file=.env server.mjs",
     "dev": "node --watch --env-file=.env server.mjs",
     "load-sr": "node load-sr.mjs",
+    "link-sources": "node --env-file=.env link-sources.mjs",
     "compare": "node compare-sources.mjs"
   },
   "keywords": [],
